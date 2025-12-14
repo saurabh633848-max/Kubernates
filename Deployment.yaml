@@ -1,0 +1,100 @@
+# -----------------------------
+# 1. Deployment: compass-server
+# -----------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compass-server
+  labels:
+    app: compass
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: compass
+  template:
+    metadata:
+      labels:
+        app: compass
+    spec:
+      containers:
+      - name: compass-container
+        image: nginx
+        ports:
+        - containerPort: 80
+
+---
+# ---------------------------------
+# 2. DaemonSet: worker-node only
+# ---------------------------------
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: worker-daemon
+spec:
+  selector:
+    matchLabels:
+      app: worker-daemon
+  template:
+    metadata:
+      labels:
+        app: worker-daemon
+    spec:
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""
+      containers:
+      - name: worker-container
+        image: busybox
+        command: ["sh", "-c", "while true; do echo Running on worker node; sleep 30; done"]
+
+---
+# ---------------------------------
+# 3. StatefulSet with Persistent Storage
+# ---------------------------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: compass-stateful
+spec:
+  serviceName: "compass-stateful-service"
+  replicas: 2
+  selector:
+    matchLabels:
+      app: compass-stateful
+  template:
+    metadata:
+      labels:
+        app: compass-stateful
+    spec:
+      containers:
+      - name: stateful-container
+        image: nginx
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: data
+          mountPath: /usr/share/nginx/html
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 1Gi
+
+---
+# ---------------------------------
+# 4. Service: LoadBalancer
+# ---------------------------------
+apiVersion: v1
+kind: Service
+metadata:
+  name: compass-loadbalancer
+spec:
+  type: LoadBalancer
+  selector:
+    app: compass
+  ports:
+  - port: 80
+    targetPort: 80
